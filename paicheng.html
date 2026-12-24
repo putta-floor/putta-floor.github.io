@@ -652,11 +652,17 @@ if(window.pdfjsLib){ pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloud
   function parseMessages(text){
     var chunks=text.split(/\n+(?=\d{1,2}\/\d{1,2}[^\n]*安排[^\n]*出貨)/).map(function(s){return s.trim()}).filter(Boolean);
     var yr=new Date().getFullYear();
+    function rollYear(y,m,d){var t=new Date();t.setHours(0,0,0,0);var cand=new Date(y,m-1,d);if((t-cand)>30*864e5) y++; return y+"-"+String(m).padStart(2,"0")+"-"+String(d).padStart(2,"0");}
     return chunks.map(function(msg){
       var lines=msg.split(/\n/).map(function(l){return l.trim()}).filter(Boolean);
       var g=function(re){var m=msg.match(re);return m?m[1].trim():""};
       var dm=msg.match(/(\d{1,2})\/(\d{1,2})[^\n]*安排[^\n]*出貨/);
-      var date=dm?(yr+"-"+String(+dm[1]).padStart(2,"0")+"-"+String(+dm[2]).padStart(2,"0")):"";
+      var date=dm?rollYear(yr,+dm[1],+dm[2]):"";
+      if(!date){
+        var dl=msg.match(/(?:到貨日|到貨|交貨日|出貨日|預計到貨|日期)\s*[:：]\s*(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/);
+        if(dl){ date=dl[1]+"-"+String(+dl[2]).padStart(2,"0")+"-"+String(+dl[3]).padStart(2,"0"); }
+        else { var dl2=msg.match(/(?:到貨日|到貨|交貨日|出貨日|預計到貨|日期)\s*[:：]\s*(\d{1,2})[\/.](\d{1,2})/); if(dl2){ date=rollYear(yr,+dl2[1],+dl2[2]); } }
+      }
       var carrier=""; var head=lines[0]||"";
       var pm=head.match(/[（(]([^）)]*)[）)]/);
       if(pm&&!/單號/.test(pm[1])){var cc=pm[1].replace(/^(此單請用|請用|用)/,"").match(/[\u4e00-\u9fff]+/);carrier=cc?cc[0]:"";}
@@ -665,7 +671,7 @@ if(window.pdfjsLib){ pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloud
       var cust=g(/客戶\s*[:：]\s*([^\n(（]+)/);
       var contact=g(/聯絡人\s*[:：]\s*([^\n]+)/);
       if(!cust) cust=contact;
-      var phone=g(/電話\s*[:：]\s*([0-9\-#]+)/);
+      var phone=g(/(?:電話|手機|連絡電話|聯絡電話|TEL)\s*[:：]?\s*([0-9][0-9\-# ]*[0-9])/i);
       var addr=g(/地址\s*[:：]\s*([^\n]+)/);
       var note=g(/備註\s*[:：]?\s*([^\n]*(?:\n(?!.*[:：]).*)*)/).trim();
       var items=[];
@@ -684,9 +690,12 @@ if(window.pdfjsLib){ pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloud
         if(li===0) return;
         l=l.replace(/[（(][^）)]*[）)]\s*$/,"").trim();
         if(!l) return;
-        if(/單號|客戶|聯絡人|電話|手機|地址|備註|姓名|收件人|棧板|以上共|到貨|送到|送貨|請打|請於|謝謝|感謝/.test(l)) return;
-        var m=l.match(/^[\*＊]?\s*(?:型號\s*[:：]\s*)?(.+?)\s*[:：\*＊\s\-－—]+\s*[\*＊]?(\d+)\s*([\u4e00-\u9fff]{0,2})\s*$/);
-        if(m&&m[1]){ var c=unitCat(m[1],m[3]); items.push({name:c.name,qty:m[2],unit:c.unit,cat:c.cat}); }
+        if(/單號|客戶|聯絡人|電話|手機|地址|備註|姓名|收件人|棧板|以上共|到貨|交貨|出貨日|日期|送到|送貨|請打|請於|謝謝|感謝/.test(l)) return;
+        l.replace(/^(?:品項|品名|型號)\s*[:：]\s*/,"").split(/[、,，;；]+/).forEach(function(part){
+          part=part.trim(); if(!part) return;
+          var m=part.match(/^[\*＊]?\s*(?:(?:型號|品名|品項)\s*[:：]\s*)?(.+?)\s*[:：\*＊×✕xX共\s\-－—]+\s*[\*＊]?(\d+)\s*([\u4e00-\u9fff]{0,2})\s*$/);
+          if(m&&m[1]){ var c=unitCat(m[1],m[3]); items.push({name:c.name,qty:m[2],unit:c.unit,cat:c.cat}); }
+        });
       });
       return {id:newId(),date:date,no:no,cust:cust,carrier:carrier,channel:"",phone:phone,addr:addr,note:note,items:items,shipped:false,updatedAt:Date.now()};
     });
