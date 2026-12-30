@@ -113,6 +113,12 @@ button{font-family:inherit;cursor:pointer}
 #view-sched .paste textarea{width:100%;margin-top:10px;border:1.5px solid var(--line);background:var(--field);border-radius:8px;padding:10px;font-size:14px;font-family:inherit;min-height:110px;resize:vertical;outline:none}
 #view-sched .paste textarea:focus{border-color:var(--ac);background:#fff}
 #view-sched .pv{border:1.5px solid var(--blue);border-radius:10px;padding:10px 12px;margin-top:8px;background:#f5f8ff}
+#view-sched .pv.isdup{border-color:#e0a800;background:#fff9e6}
+#view-sched .pvdup{color:#9a6b00;font-weight:700;font-size:12.5px;margin-bottom:6px}
+#view-sched .pvdupsum{color:#9a6b00;font-weight:700;font-size:13px;background:#fff3cd;border:1px solid #ffe08a;border-radius:8px;padding:8px 10px;margin-top:8px}
+#view-sched #statsOut table{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}
+#view-sched #statsOut th,#view-sched #statsOut td{border:1px solid var(--line);padding:6px 8px;text-align:left}
+#view-sched #statsOut td.r,#view-sched #statsOut th.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 #view-sched .pv .pvtop{font-weight:700;font-size:14px}
 #view-sched .pv .pvmeta{color:var(--muted);font-size:12.5px;margin-top:2px}
 #view-sched .pv .pvitems{font-size:13px;margin-top:4px}
@@ -309,15 +315,24 @@ input[type=file]{display:none}
       <button class="commitbtn" id="genFreightBtn" style="background:#1f9d57">產生新航託運檔（.xls）</button>
       <div class="sub" style="margin:8px 2px 0">只轉「出貨商含新航、且未打勾已出」的單。數字自動轉半形。件數先自動算(箱數優先)，你在 Excel 可改。缺收貨人/地址(必填)會提醒。</div>
     </details>
+    <details class="paste" id="statsPanel"><summary>出貨統計（某段時間某品項出了多少）</summary>
+      <div class="addrow3"><div><label>從（出貨日）</label><input type="date" id="st_from"></div><div><label>到（出貨日）</label><input type="date" id="st_to"></div></div>
+      <div class="addrow3" style="grid-template-columns:1fr"><div><label>品名關鍵字（留空＝全部品項）</label><input id="st_kw" placeholder="例：紙膠帶／KS-1105／矽利康"></div></div>
+      <button class="commitbtn" id="statsBtn" style="background:#2f6fed">計算</button>
+      <div id="statsOut" style="margin-top:10px"></div>
+      <div class="sub" style="margin:8px 2px 0">依「出貨日期」計算。留空日期＝不限。數量會把同品名同單位加總。</div>
+    </details>
   </div>
 
   <div class="bar">
     <div class="seg" id="seg"><button data-v="date" class="on">按日期</button><button data-v="carrier">按出貨商</button><button data-v="channel">按通路</button></div>
     <div class="seg" id="rangeSeg"><button data-r="yesterday">昨天</button><button data-r="today">今天</button><button data-r="tomorrow">明天</button><button data-r="7d" class="on">近7天</button><button data-r="month">本月</button><button data-r="all">全部</button></div>
     <input type="date" id="pickDate" class="pickd" title="選指定日期">
+    <select id="monthSel" class="pickd" title="選月份"><option value="">月份…</option><option value="1">1月</option><option value="2">2月</option><option value="3">3月</option><option value="4">4月</option><option value="5">5月</option><option value="6">6月</option><option value="7">7月</option><option value="8">8月</option><option value="9">9月</option><option value="10">10月</option><option value="11">11月</option><option value="12">12月</option></select>
     <label class="ckf"><input type="checkbox" id="unshippedChk"> 只看未出貨</label>
     <span id="shownCount" class="cnt"></span>
     <button class="btn" id="printSelBtn" style="border-color:var(--ac);color:var(--ac-dark)">🖨 列印勾選 (0)</button>
+    <button class="btn" id="printSelBothBtn" style="border-color:var(--ac);color:var(--ac-dark)">🖨 勾選印明細＋簽收 (0)</button>
     <input id="reporter" placeholder="出貨人(如Ben)" style="border:1.5px solid var(--line);border-radius:8px;padding:7px 9px;font-size:13px;width:108px;outline:none">
     <button class="btn" id="genReportBtn" style="border-color:#1f9d57;color:#1f9d57">📋 產出貨訊息 (0)</button>
     <input class="search" id="s_search" placeholder="搜尋單號、客戶、品項、出貨商、通路、電話…">
@@ -625,9 +640,11 @@ if(window.pdfjsLib){ pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloud
   var dateRange=(function(){try{return localStorage.getItem("sched_range_v1")||"7d"}catch(e){return "7d"}})();
   var unshippedOnly=(function(){try{return localStorage.getItem("sched_unshipped_v1")==="1"}catch(e){return false}})();
   var pickVal=(function(){try{return localStorage.getItem("sched_pick_v1")||""}catch(e){return ""}})();
+  var monthVal=(function(){try{return +(localStorage.getItem("sched_month_v1")||0)||0}catch(e){return 0}})();
   function dayOffset(n){var d=new Date();d.setDate(d.getDate()+n);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
   function inRange(o){
     if(unshippedOnly&&o.shipped)return false;
+    if(dateRange==="mon")return !!o.date && o.date.slice(0,4)===String(new Date().getFullYear()) && (+o.date.slice(5,7))===monthVal;
     if(dateRange==="pick")return !!pickVal&&o.date===pickVal;
     if(dateRange==="all")return true;
     var d=o.date;if(!d)return true;
@@ -706,18 +723,35 @@ if(window.pdfjsLib){ pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloud
       return {id:newId(),date:date,no:no,cust:cust,carrier:carrier,channel:"",phone:phone,addr:addr,note:note,items:items,shipped:false,updatedAt:Date.now()};
     });
   }
+  function findDup(o){
+    for(var i=0;i<items.length;i++){var x=items[i];
+      if(o.no && x.no && String(x.no).trim()===String(o.no).trim() && String(o.no).trim()!=="") return x;
+      var sameCust=o.cust && x.cust && String(x.cust).trim()===String(o.cust).trim();
+      var sameDate=o.date && x.date===o.date;
+      if(sameCust && sameDate){
+        var xn=(x.items||[]).map(function(i){return (i.name||"").trim()});
+        if((o.items||[]).some(function(i){return xn.indexOf((i.name||"").trim())>=0})) return x;
+      }
+    }
+    return null;
+  }
   function renderPreview(){
     if(!preview.length){$("preview").innerHTML="";return}
     var h=preview.map(function(o){
       var its=(o.items||[]).map(function(it){return esc(it.name)+" "+esc(it.qty)+esc(it.unit||"")}).join("、");
       var meta=[o.date,o.carrier,o.channel].filter(Boolean).map(esc).join(" · ");
       var cd=[o.phone?"☎ "+esc(o.phone):"",o.addr?esc(o.addr):"",o.note?"備註："+esc(o.note):""].filter(Boolean).join("　");
-      return '<div class="pv"><button class="pvrm" data-pvrm="'+o.id+'">移除</button>'
+      var dup=findDup(o);
+      var dupb=dup?'<div class="pvdup">⚠️ 可能已排過：'+esc([dup.no,dup.cust,dup.date].filter(Boolean).join(" / "))+'（確認不是重複再加入）</div>':'';
+      return '<div class="pv'+(dup?" isdup":"")+'"><button class="pvrm" data-pvrm="'+o.id+'">移除</button>'
+        +dupb
         +'<div class="pvtop">'+esc(o.no||"（無單號）")+'　'+esc(o.cust||"")+'</div>'
         +'<div class="pvmeta">'+meta+'</div>'
         +'<div class="pvitems">'+(its||"（無品項）")+'</div>'
         +(cd?'<div class="pvmeta">'+cd+'</div>':'')+'</div>';
     }).join("");
+    var dupN=preview.filter(function(o){return findDup(o)}).length;
+    if(dupN)h='<div class="pvdupsum">⚠️ 其中 '+dupN+' 筆可能已經在排程裡，加入前請確認</div>'+h;
     $("preview").innerHTML=h+'<button class="commitbtn" id="commitBtn">✓ 全部加入排程（'+preview.length+'）</button>';
   }
   $("parseBtn").addEventListener("click",function(){
@@ -793,7 +827,7 @@ if(window.pdfjsLib){ pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloud
   $("list").addEventListener("change",function(e){var t=e.target;
     if(t.dataset.k==="shipped"){var o=find(t.dataset.id);if(o){o.shipped=t.checked;o.updatedAt=Date.now();commit()}}
     else if(t.dataset.pid){ if(t.checked)printSel[t.dataset.pid]=1; else delete printSel[t.dataset.pid]; updatePrintBtn(); }});
-  function updatePrintBtn(){var n=Object.keys(printSel).length; var b=$("printSelBtn"); if(b)b.textContent="🖨 列印勾選 ("+n+")"; var g=$("genReportBtn"); if(g)g.textContent="📋 產出貨訊息 ("+n+")";}
+  function updatePrintBtn(){var n=Object.keys(printSel).length; var b=$("printSelBtn"); if(b)b.textContent="🖨 列印勾選 ("+n+")"; var b2=$("printSelBothBtn"); if(b2)b2.textContent="🖨 勾選印明細＋簽收 ("+n+")"; var g=$("genReportBtn"); if(g)g.textContent="📋 產出貨訊息 ("+n+")";}
   $("list").addEventListener("input",function(e){var t=e.target;
     if(t.dataset.ek){var o=find(t.dataset.id);if(o){o[t.dataset.ek]=t.value;o.updatedAt=Date.now();save()}}
     else if(t.dataset.ik){var line=t.closest("[data-eitem]");var o2=find(line.dataset.eitem);if(o2){o2.items[+line.dataset.ix][t.dataset.ik]=t.value;o2.updatedAt=Date.now();save()}}});
@@ -815,12 +849,14 @@ if(window.pdfjsLib){ pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloud
 
   $("seg").addEventListener("click",function(e){var b=e.target.closest("button");if(!b)return;view=b.dataset.v;[].forEach.call($("seg").children,function(x){x.classList.remove("on")});b.classList.add("on");render()});
   $("s_search").addEventListener("input",function(e){query=e.target.value;render()});
-  (function(){var rs=$("rangeSeg"),pk=$("pickDate");if(!rs)return;
-    function hiSeg(){[].forEach.call(rs.children,function(x){x.classList.toggle("on",dateRange!=="pick"&&x.dataset.r===dateRange)});if(pk)pk.classList.toggle("on",dateRange==="pick")}
+  (function(){var rs=$("rangeSeg"),pk=$("pickDate"),ms=$("monthSel");if(!rs)return;
+    function hiSeg(){[].forEach.call(rs.children,function(x){x.classList.toggle("on",dateRange!=="pick"&&dateRange!=="mon"&&x.dataset.r===dateRange)});if(pk)pk.classList.toggle("on",dateRange==="pick");if(ms)ms.classList.toggle("on",dateRange==="mon")}
     if(dateRange==="pick"&&pk)pk.value=pickVal;
+    if(dateRange==="mon"&&ms)ms.value=String(monthVal);
     hiSeg();
-    rs.addEventListener("click",function(e){var b=e.target.closest("button");if(!b)return;dateRange=b.dataset.r;pickVal="";if(pk)pk.value="";try{localStorage.setItem("sched_range_v1",dateRange);localStorage.setItem("sched_pick_v1","")}catch(e){}hiSeg();render()});
-    if(pk)pk.addEventListener("change",function(){if(pk.value){dateRange="pick";pickVal=pk.value}else{dateRange="7d";pickVal=""}try{localStorage.setItem("sched_range_v1",dateRange);localStorage.setItem("sched_pick_v1",pickVal)}catch(e){}hiSeg();render()});
+    rs.addEventListener("click",function(e){var b=e.target.closest("button");if(!b)return;dateRange=b.dataset.r;pickVal="";monthVal=0;if(pk)pk.value="";if(ms)ms.value="";try{localStorage.setItem("sched_range_v1",dateRange);localStorage.setItem("sched_pick_v1","");localStorage.setItem("sched_month_v1","0")}catch(e){}hiSeg();render()});
+    if(pk)pk.addEventListener("change",function(){if(pk.value){dateRange="pick";pickVal=pk.value;monthVal=0;if(ms)ms.value="";}else{dateRange="7d";pickVal=""}try{localStorage.setItem("sched_range_v1",dateRange);localStorage.setItem("sched_pick_v1",pickVal);localStorage.setItem("sched_month_v1","0")}catch(e){}hiSeg();render()});
+    if(ms)ms.addEventListener("change",function(){if(ms.value){dateRange="mon";monthVal=+ms.value;pickVal="";if(pk)pk.value="";}else{dateRange="7d";monthVal=0;}try{localStorage.setItem("sched_range_v1",dateRange);localStorage.setItem("sched_month_v1",String(monthVal));localStorage.setItem("sched_pick_v1","")}catch(e){}hiSeg();render()});
     var uc=$("unshippedChk");if(uc){uc.checked=unshippedOnly;uc.addEventListener("change",function(){unshippedOnly=uc.checked;try{localStorage.setItem("sched_unshipped_v1",unshippedOnly?"1":"0")}catch(e){}render()});}
   })();
 
@@ -952,6 +988,15 @@ if(window.pdfjsLib){ pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloud
     ov.classList.add("show"); window.scrollTo(0,0);
     setTimeout(function(){ document.body.setAttribute("data-print","sheet");try{window.print();}catch(e){} },350);
   }
+  function printManyBoth(){
+    var ids=Object.keys(printSel); if(!ids.length){alert("請先勾選要列印的單（每筆前面的「印」）");return;}
+    var chosen=items.filter(function(o){return printSel[o.id];});
+    chosen.forEach(markProcessed);save();render();
+    var html=chosen.map(function(o){var pg='<div class="psheet-page">'+twoUp(buildSheet(o))+'</div>';if(!/新航/.test(o.carrier||""))pg+='<div class="psheet-page" style="padding:12mm 10mm;box-sizing:border-box">'+buildReceipt(o)+'</div>';return pg;}).join("");
+    var ov=$("printOverlay"); ov.querySelector(".psheet").innerHTML=html;
+    ov.classList.add("show"); window.scrollTo(0,0);
+    setTimeout(function(){ document.body.setAttribute("data-print","sheet");try{window.print();}catch(e){} },350);
+  }
   function buildReceipt(o){
     var esc2=function(v){return (v==null?"":String(v)).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");};
     var its=(o.items||[]).map(function(it){return '<tr><td>'+esc2(it.name)+'</td><td class="r">'+esc2(it.qty)+esc2(it.unit||"")+'</td></tr>';}).join("")||'<tr><td colspan="2">（無品項）</td></tr>';
@@ -994,6 +1039,35 @@ if(window.pdfjsLib){ pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloud
     setTimeout(function(){ document.body.setAttribute("data-print","sheet");try{window.print();}catch(e){} },350);
   }
   var psb=$("printSelBtn"); if(psb) psb.addEventListener("click",printMany);
+  var psb2=$("printSelBothBtn"); if(psb2) psb2.addEventListener("click",printManyBoth);
+  // ---------- 出貨統計 ----------
+  function computeStats(){
+    var f=($("st_from")&&$("st_from").value)||"", t=($("st_to")&&$("st_to").value)||"", kw=(($("st_kw")&&$("st_kw").value)||"").trim().toLowerCase();
+    var agg={}, ordN=0;
+    items.forEach(function(o){
+      if(f && (!o.date || o.date<f)) return;
+      if(t && (!o.date || o.date>t)) return;
+      var matched=false;
+      (o.items||[]).forEach(function(it){
+        var nm=(it.name||"").trim();
+        if(kw && nm.toLowerCase().indexOf(kw)<0) return;
+        matched=true;
+        var key=nm+"||"+(it.unit||"");
+        var q=parseFloat(String(it.qty==null?"":it.qty).replace(/[^0-9.]/g,""))||0;
+        if(!agg[key])agg[key]={name:nm,unit:it.unit||"",qty:0,lines:0};
+        agg[key].qty+=q; agg[key].lines++;
+      });
+      if(matched)ordN++;
+    });
+    var rows=Object.keys(agg).map(function(k){return agg[k]}).sort(function(a,b){return b.qty-a.qty});
+    var out=$("statsOut"); if(!out)return;
+    if(!rows.length){out.innerHTML='<div class="empty" style="padding:12px 0">這個條件下沒有資料。</div>';return}
+    var body=rows.map(function(r){return '<tr><td>'+esc(r.name||"（無品名）")+'</td><td class="r">'+(Math.round(r.qty*100)/100)+'</td><td>'+esc(r.unit)+'</td><td class="r">'+r.lines+'</td></tr>'}).join("");
+    var span=(f||"最早")+" ～ "+(t||"最新")+(kw?"　關鍵字：「"+esc(kw)+"」":"");
+    out.innerHTML='<div class="sub" style="margin-bottom:4px">'+span+'　共 '+ordN+' 筆單</div>'
+      +'<table><thead><tr><th>品名</th><th class="r">數量</th><th>單位</th><th class="r">出現筆數</th></tr></thead><tbody>'+body+'</tbody></table>';
+  }
+  if($("statsBtn"))$("statsBtn").addEventListener("click",computeStats);
   // 出貨人設定(存本機)
   try{var rp=localStorage.getItem("ship_reporter_v1")||"";if($("reporter"))$("reporter").value=rp;}catch(e){}
   if($("reporter"))$("reporter").addEventListener("input",function(){try{localStorage.setItem("ship_reporter_v1",this.value.trim())}catch(e){}});
