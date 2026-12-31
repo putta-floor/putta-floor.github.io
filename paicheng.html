@@ -644,7 +644,7 @@ if(window.pdfjsLib){ pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloud
   function dayOffset(n){var d=new Date();d.setDate(d.getDate()+n);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
   function inRange(o){
     if(unshippedOnly&&o.shipped)return false;
-    if(dateRange==="mon")return !!o.date && o.date.slice(0,4)===String(new Date().getFullYear()) && (+o.date.slice(5,7))===monthVal;
+    if(dateRange==="mon")return !!o.date && (+o.date.slice(5,7))===monthVal;
     if(dateRange==="pick")return !!pickVal&&o.date===pickVal;
     if(dateRange==="all")return true;
     var d=o.date;if(!d)return true;
