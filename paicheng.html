@@ -328,7 +328,7 @@ input[type=file]{display:none}
     <div class="seg" id="seg"><button data-v="date" class="on">按日期</button><button data-v="carrier">按出貨商</button><button data-v="channel">按通路</button></div>
     <div class="seg" id="rangeSeg"><button data-r="yesterday">昨天</button><button data-r="today">今天</button><button data-r="tomorrow">明天</button><button data-r="7d" class="on">近7天</button><button data-r="month">本月</button><button data-r="all">全部</button></div>
     <input type="date" id="pickDate" class="pickd" title="選指定日期">
-    <select id="monthSel" class="pickd" title="選月份"><option value="">月份…</option><option value="1">1月</option><option value="2">2月</option><option value="3">3月</option><option value="4">4月</option><option value="5">5月</option><option value="6">6月</option><option value="7">7月</option><option value="8">8月</option><option value="9">9月</option><option value="10">10月</option><option value="11">11月</option><option value="12">12月</option></select>
+    <input type="month" id="monthSel" class="pickd" title="選年月（例 2027-01）">
     <label class="ckf"><input type="checkbox" id="unshippedChk"> 只看未出貨</label>
     <span id="shownCount" class="cnt"></span>
     <button class="btn" id="printSelBtn" style="border-color:var(--ac);color:var(--ac-dark)">🖨 列印勾選 (0)</button>
@@ -640,11 +640,11 @@ if(window.pdfjsLib){ pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloud
   var dateRange=(function(){try{return localStorage.getItem("sched_range_v1")||"7d"}catch(e){return "7d"}})();
   var unshippedOnly=(function(){try{return localStorage.getItem("sched_unshipped_v1")==="1"}catch(e){return false}})();
   var pickVal=(function(){try{return localStorage.getItem("sched_pick_v1")||""}catch(e){return ""}})();
-  var monthVal=(function(){try{return +(localStorage.getItem("sched_month_v1")||0)||0}catch(e){return 0}})();
+  var monthVal=(function(){try{return localStorage.getItem("sched_month_v1")||""}catch(e){return ""}})();
   function dayOffset(n){var d=new Date();d.setDate(d.getDate()+n);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
   function inRange(o){
     if(unshippedOnly&&o.shipped)return false;
-    if(dateRange==="mon")return !!o.date && (+o.date.slice(5,7))===monthVal;
+    if(dateRange==="mon")return !!o.date && !!monthVal && o.date.slice(0,7)===monthVal;
     if(dateRange==="pick")return !!pickVal&&o.date===pickVal;
     if(dateRange==="all")return true;
     var d=o.date;if(!d)return true;
@@ -852,11 +852,11 @@ if(window.pdfjsLib){ pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloud
   (function(){var rs=$("rangeSeg"),pk=$("pickDate"),ms=$("monthSel");if(!rs)return;
     function hiSeg(){[].forEach.call(rs.children,function(x){x.classList.toggle("on",dateRange!=="pick"&&dateRange!=="mon"&&x.dataset.r===dateRange)});if(pk)pk.classList.toggle("on",dateRange==="pick");if(ms)ms.classList.toggle("on",dateRange==="mon")}
     if(dateRange==="pick"&&pk)pk.value=pickVal;
-    if(dateRange==="mon"&&ms)ms.value=String(monthVal);
+    if(dateRange==="mon"&&ms)ms.value=monthVal;
     hiSeg();
-    rs.addEventListener("click",function(e){var b=e.target.closest("button");if(!b)return;dateRange=b.dataset.r;pickVal="";monthVal=0;if(pk)pk.value="";if(ms)ms.value="";try{localStorage.setItem("sched_range_v1",dateRange);localStorage.setItem("sched_pick_v1","");localStorage.setItem("sched_month_v1","0")}catch(e){}hiSeg();render()});
-    if(pk)pk.addEventListener("change",function(){if(pk.value){dateRange="pick";pickVal=pk.value;monthVal=0;if(ms)ms.value="";}else{dateRange="7d";pickVal=""}try{localStorage.setItem("sched_range_v1",dateRange);localStorage.setItem("sched_pick_v1",pickVal);localStorage.setItem("sched_month_v1","0")}catch(e){}hiSeg();render()});
-    if(ms)ms.addEventListener("change",function(){if(ms.value){dateRange="mon";monthVal=+ms.value;pickVal="";if(pk)pk.value="";}else{dateRange="7d";monthVal=0;}try{localStorage.setItem("sched_range_v1",dateRange);localStorage.setItem("sched_month_v1",String(monthVal));localStorage.setItem("sched_pick_v1","")}catch(e){}hiSeg();render()});
+    rs.addEventListener("click",function(e){var b=e.target.closest("button");if(!b)return;dateRange=b.dataset.r;pickVal="";monthVal="";if(pk)pk.value="";if(ms)ms.value="";try{localStorage.setItem("sched_range_v1",dateRange);localStorage.setItem("sched_pick_v1","");localStorage.setItem("sched_month_v1","")}catch(e){}hiSeg();render()});
+    if(pk)pk.addEventListener("change",function(){if(pk.value){dateRange="pick";pickVal=pk.value;monthVal="";if(ms)ms.value="";}else{dateRange="7d";pickVal=""}try{localStorage.setItem("sched_range_v1",dateRange);localStorage.setItem("sched_pick_v1",pickVal);localStorage.setItem("sched_month_v1","")}catch(e){}hiSeg();render()});
+    if(ms)ms.addEventListener("change",function(){if(ms.value){dateRange="mon";monthVal=ms.value;pickVal="";if(pk)pk.value="";}else{dateRange="7d";monthVal="";}try{localStorage.setItem("sched_range_v1",dateRange);localStorage.setItem("sched_month_v1",monthVal);localStorage.setItem("sched_pick_v1","")}catch(e){}hiSeg();render()});
     var uc=$("unshippedChk");if(uc){uc.checked=unshippedOnly;uc.addEventListener("change",function(){unshippedOnly=uc.checked;try{localStorage.setItem("sched_unshipped_v1",unshippedOnly?"1":"0")}catch(e){}render()});}
   })();
 
